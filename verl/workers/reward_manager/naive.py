@@ -96,8 +96,9 @@ class NaiveRewardManager(AbstractRewardManager):
             score, _ = self.compute_score(
                 completion=response_str,
                 test_cases=ground_truth,
-                is_binary_reward=True,
-                is_power4_reward=False
+                continuous=True,
+                # is_binary_reward=True,
+                # is_power4_reward=False
             )
 
             if isinstance(score, dict):
