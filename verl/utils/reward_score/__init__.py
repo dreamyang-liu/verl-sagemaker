@@ -14,7 +14,7 @@
 # from . import gsm8k, math, prime_math, prime_code
 
 from verl.utils.import_utils import deprecated
-
+import multiprocessing
 
 def default_compute_score(
     data_source,
@@ -72,12 +72,18 @@ def default_compute_score(
         res = prime_math.compute_score(solution_str, ground_truth)
     elif data_source in ["codecontests", "apps", "codeforces", "taco"]:
         # Use the passed sandbox_fusion_url if available
+        # sandbox_fusion_url = "http://localhost:8080/run_code"
+        # sandbox_manager = multiprocessing.Manager()
+        # # Create a semaphore to control concurrent access to the sandbox
+        # concurrent_semaphore = sandbox_manager.Semaphore(64)
+        # # print(sandbox_fusion_url)
+        # memory_limit_mb = 10240
         if sandbox_fusion_url:
             from . import sandbox_fusion
 
             # Pass the URL directly, ground_truth likely contains test cases here
             res = sandbox_fusion.compute_score(
-                sandbox_fusion_url, concurrent_semaphore, memory_limit_mb, solution_str, ground_truth, continuous=True
+                sandbox_fusion_url, concurrent_semaphore, memory_limit_mb, solution_str, ground_truth, continuous=True, timeout=60,
             )
         else:
             # If no sandbox URL is provided, fall back to prime_code or raise error

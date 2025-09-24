@@ -278,13 +278,29 @@ class TaskRunner:
         # Used for multimodal LLM, could be None
         processor = hf_processor(local_path, trust_remote_code=trust_remote_code, use_fast=True)
 
-        # Load the reward manager for training and validation.
-        reward_fn = load_reward_manager(
-            config, tokenizer, num_examine=0, **config.reward_model.get("reward_kwargs", {})
-        )
-        val_reward_fn = load_reward_manager(
-            config, tokenizer, num_examine=1, **config.reward_model.get("reward_kwargs", {})
-        )
+        # # Load the reward manager for training and validation.
+        # reward_fn = load_reward_manager(
+        #     config, tokenizer, num_examine=0, **config.reward_model.get("reward_kwargs", {})
+        # )
+        # val_reward_fn = load_reward_manager(
+        #     config, tokenizer, num_examine=1, **config.reward_model.get("reward_kwargs", {})
+        # )
+
+        reward_manager_name = config.reward_model.get("reward_manager", "naive")
+        if reward_manager_name == "naive":
+            from verl.workers.reward_manager import NaiveRewardManager
+
+            reward_manager_cls = NaiveRewardManager
+        elif reward_manager_name == "prime":
+            from verl.workers.reward_manager import PrimeRewardManager
+
+            reward_manager_cls = PrimeRewardManager
+        else:
+            raise NotImplementedError
+        reward_fn = reward_manager_cls(tokenizer=tokenizer, num_examine=0, compute_score=None)
+
+        # Note that we always use function-based RM for validation
+        val_reward_fn = reward_manager_cls(tokenizer=tokenizer, num_examine=1, compute_score=None)
 
         resource_pool_manager = self.init_resource_pool_mgr(config)
 

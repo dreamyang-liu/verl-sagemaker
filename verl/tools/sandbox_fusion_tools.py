@@ -133,7 +133,7 @@ class SandboxFusionTool(BaseTool):
         # TODO: better documentation for the config
         self.num_workers = config.get("num_workers", 10)
         self.rate_limit = config.get("rate_limit", 10)
-        self.default_timeout = config.get("default_timeout", 30)
+        self.default_timeout = config.get("default_timeout", 60)
         self.default_language = config.get("default_language", "python")
         self.enable_global_rate_limit = config.get("enable_global_rate_limit", True)
         self.execution_pool = init_execution_pool(
