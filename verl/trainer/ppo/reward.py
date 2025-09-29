@@ -96,54 +96,57 @@ def load_reward_manager(
     """
     Load and initialize a reward manager based on the configuration.
 
-    Args:
-        config: PPO trainer configuration object containing reward_model fields.
-        tokenizer: Tokenizer object used for processing text.
-        num_examine: Number of samples to examine.
-        **reward_kwargs: Additional keyword arguments for the reward manager.
-
-    Returns:
-        An instance of the specified reward manager class.
+    This version forwards:
+      - custom_reward_function.{path,name,reward_kwargs}
+      - reward_model.sandbox_fusion.{url,max_concurrent,memory_limit_mb}
+      - reward_model.ray.{use_ray,pool_size,num_cpus,num_gpus,max_in_flight}
+    so actors always init in the robust 'custom' or 'default' mode (not pickled bytes).
     """
-
-    # The list of pre-defined reward managers are defined in `verl/workers/reward_manager/`:
-    # naive: NaiveRewardManager
-    # prime: PrimeRewardManager
-    # batch: BatchRewardManager
-    # dapo: DAPORewardManager
-    # Note(haibin.lin): For custom reward managers, please make sure they are imported and
-    # registered via `verl.workers.reward_manager.register`
-    # By default reward_manager is set to naive (NaiveRewardManager)
     reward_manager_name = config.reward_model.get("reward_manager", "naive")
     reward_manager_cls = get_reward_manager_cls(reward_manager_name)
 
-    # Try to get a custom reward function based on the configuration
-    compute_score = get_custom_reward_fn(config)
-    final_compute_score = compute_score
+    # --- custom reward (file-based) ---
+    crf = dict(config.get("custom_reward_function") or {})
+    custom_path = crf.get("path")
+    custom_name = crf.get("name")
+    custom_kwargs = dict(crf.get("reward_kwargs", {}))
 
-    if compute_score is None:
-        sandbox_config = config.reward_model.get("sandbox_fusion")
-        sandbox_url = sandbox_config.get("url") if sandbox_config else None
-        memory_limit_mb = sandbox_config.get("memory_limit_mb", 1024)
-        if sandbox_url:
-            sandbox_manager = multiprocessing.Manager()
-            # Create a semaphore to control concurrent access to the sandbox
-            _concurrent_semaphore = sandbox_manager.Semaphore(sandbox_config.get("max_concurrent", 64))
-            final_compute_score = partial(
-                default_compute_score,
-                sandbox_fusion_url=sandbox_url,
-                concurrent_semaphore=_concurrent_semaphore,
-                memory_limit_mb=memory_limit_mb,
-            )
-        else:
-            final_compute_score = default_compute_score
+    # --- sandbox fusion (for default_compute_score) ---
+    sbox = dict((config.reward_model.get("sandbox_fusion") or {}))
+    sandbox_url = sbox.get("url")
+    sandbox_max_concurrent = sbox.get("max_concurrent", 64)
+    sandbox_memory_limit_mb = sbox.get("memory_limit_mb", 1024)
 
-    # Instantiate and return the reward manager with the specified parameters
+    # --- ray knobs (allow both old and nested locations) ---
+    rconf = dict(config.reward_model.get("ray") or {})
+    use_ray = rconf.get("use_ray", reward_kwargs.pop("use_ray", True))
+    ray_pool_size = rconf.get("pool_size", reward_kwargs.pop("ray_pool_size", 64))
+    ray_num_cpus = rconf.get("num_cpus", reward_kwargs.pop("ray_num_cpus", 1.0))
+    ray_num_gpus = rconf.get("num_gpus", reward_kwargs.pop("ray_num_gpus", 0.0))
+    ray_max_in_flight = rconf.get("max_in_flight", reward_kwargs.pop("ray_max_in_flight", None))
+
+    if custom_path and custom_name:
+        final_compute_score = None
+    else:
+        final_compute_score = default_compute_score
+
     return reward_manager_cls(
         tokenizer=tokenizer,
         num_examine=num_examine,
         compute_score=final_compute_score,
         reward_fn_key=config.data.reward_fn_key,
+        # pass-through (so both train/val pools initialize the SAME robust way)
+        custom_reward_path=custom_path,
+        custom_reward_name=custom_name,
+        custom_reward_kwargs=custom_kwargs,
+        sandbox_url=sandbox_url,
+        sandbox_max_concurrent=sandbox_max_concurrent,
+        sandbox_memory_limit_mb=sandbox_memory_limit_mb,
+        use_ray=use_ray,
+        ray_pool_size=ray_pool_size,
+        ray_num_cpus=ray_num_cpus,
+        ray_num_gpus=ray_num_gpus,
+        ray_max_in_flight=ray_max_in_flight,
         **reward_kwargs,
     )
 
