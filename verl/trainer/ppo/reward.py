@@ -120,8 +120,12 @@ def load_reward_manager(
     # --- ray knobs (allow both old and nested locations) ---
     rconf = dict(config.reward_model.get("ray") or {})
     use_ray = rconf.get("use_ray", reward_kwargs.pop("use_ray", True))
-    ray_pool_size = rconf.get("pool_size", reward_kwargs.pop("ray_pool_size", 64))
-    ray_num_cpus = rconf.get("num_cpus", reward_kwargs.pop("ray_num_cpus", 1.0))
+    if num_examine == 1:
+        ray_pool_size = rconf.get("pool_size", reward_kwargs.pop("ray_pool_size", 64))
+        ray_num_cpus = rconf.get("num_cpus", reward_kwargs.pop("ray_num_cpus", 0.5))
+    else:
+        ray_pool_size = rconf.get("pool_size", reward_kwargs.pop("ray_pool_size", 256))
+        ray_num_cpus = rconf.get("num_cpus", reward_kwargs.pop("ray_num_cpus", 0.5))
     ray_num_gpus = rconf.get("num_gpus", reward_kwargs.pop("ray_num_gpus", 0.0))
     ray_max_in_flight = rconf.get("max_in_flight", reward_kwargs.pop("ray_max_in_flight", None))
 

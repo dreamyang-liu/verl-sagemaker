@@ -5,3 +5,5 @@ swanlog
 wandb
 recipe/code_reasoning_grpo/data
 *.pyc
+checkpoints
+validation_outputs

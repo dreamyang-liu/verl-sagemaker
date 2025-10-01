@@ -288,7 +288,7 @@ class NaiveRewardManager(AbstractRewardManager):
 
         for p in payloads:
             if len(in_flight) >= inflight_cap:
-                ready, in_flight = ray.wait(in_flight, num_returns=1)
+                ready, in_flight = ray.wait(in_flight, num_returns=min(self.ray_pool_size, len(in_flight)))
                 completed += len(ready)
                 if pbar:
                     pbar.update(len(ready))
@@ -303,7 +303,7 @@ class NaiveRewardManager(AbstractRewardManager):
 
         # Final drain
         while in_flight:
-            num = min(32, len(in_flight))
+            num = min(self.ray_pool_size, len(in_flight))
             ready, in_flight = ray.wait(in_flight, num_returns=num)
             completed += len(ready)
             if pbar:
