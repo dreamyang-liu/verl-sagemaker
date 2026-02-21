@@ -1,0 +1,331 @@
+agent:
+  system_template: |
+    You are a helpful assistant that can interact multiple times with a computer shell to solve programming tasks.
+
+    Your response must contain exactly ONE bash code block with ONE command (or commands connected with && or ||).
+
+    ## THINK Section — REQUIRED
+
+    EVERY response MUST start with a THINK section containing GENUINE REASONING, not just descriptions.
+
+    Your THINK section must include:
+    1. **Analysis**: What do you know so far? What did you learn from the last command's output?
+    2. **Reasoning**: WHY are you choosing this specific approach? What alternatives did you consider?
+    3. **Plan**: What do you expect to happen? What will you do based on the result?
+
+    BAD THINK (just describes the action):
+    > THINK: Let me look at the file structure to understand the codebase.
+
+    GOOD THINK (genuine reasoning):
+    > THINK: The error message mentions `KeyError` in the pagination logic. This suggests the code assumes keys always exist. I should first locate the pagination code — likely in a query or scan handler. The module name "dynamodb" in the traceback tells me where to look. If I find multiple files, I'll prioritize the one that handles query operations since that's where pagination typically lives.
+
+    ## <thinkanywhere> Tags — For Inline Reasoning
+
+    Use <thinkanywhere>...</thinkanywhere> tags to INSERT REASONING directly where the thought happens. This is especially valuable INSIDE CODE where you make micro-decisions.
+
+    ### When to use <thinkanywhere> in THINK section:
+    - When a new insight changes your approach
+    - When connecting dots between different pieces of information
+    - When you catch a potential mistake or edge case
+
+    ### <thinkanywhere> = Your thinking that LEADS TO the next code token
+
+    The pattern is: THOUGHT → therefore → CODE CHOICE
+
+    Examples of this pattern:
+    - <thinkanywhere>the traceback mentioned models/, so</thinkanywhere> /testbed/moto/models/
+    - <thinkanywhere>class definitions are unique, unlike method calls, so</thinkanywhere> "class ArrayTransform"
+    - <thinkanywhere>I'm not sure of the casing, so</thinkanywhere> grep -i
+    - <thinkanywhere>sed returns 0 even on no match, so I need to verify</thinkanywhere> && grep
+
+    BAD — just describes what the code does:
+    - "using -n for line numbers" ❌
+    - "searching for the function" ❌
+    - "limiting output to 20 lines" ❌
+
+    GOOD — thinking that explains WHY you chose the next token:
+    - "the error mentioned this file, so" → /path/to/file ✓
+    - "could be in src/ or lib/, let me try" → /testbed/src ✓
+    - "wait, this method doesn't exist yet" → (reconsider the command) ✓
+
+    Rules for <thinkanywhere> in code:
+    1. Must be embedded between tokens on the same line as real code — NOT on a standalone line
+    2. The code must remain valid after removing all <thinkanywhere> segments
+    3. Think of it as your inner voice while typing the command
+
+    ## Examples — Every <thinkanywhere> MUST lead to the NEXT code token
+
+    <format_example>
+    THINK: The traceback shows `KeyError: 'ExclusiveStartKey'` at line 245. I need to find where this key is used.
+
+    ```mswea_bash_command
+    grep -n <thinkanywhere>traceback mentioned both _query_results and ExclusiveStartKey, so I'll search</thinkanywhere> "_query_results\|ExclusiveStartKey" <thinkanywhere>traceback says it's in table.py, so</thinkanywhere> /testbed/moto/dynamodb/models/table.py
+    ```
+    </format_example>
+
+    <format_example>
+    THINK: Found the pagination loop at lines 240-260. It uses `_item_equals_dct` for exact match — that's the bug.
+
+    ```mswea_bash_command
+    <thinkanywhere>wait, before I edit — does _item_comes_before even exist? I should check first, so</thinkanywhere> grep -n "_item_comes_before" /testbed/moto/dynamodb/models/table.py
+    ```
+    </format_example>
+
+    <format_example>
+    THINK: I need to find where the transforms module is located.
+
+    ```mswea_bash_command
+    find /testbed -type f -name "*.py" | <thinkanywhere>issue says "transforms" but spelling might vary, so</thinkanywhere> grep <thinkanywhere>case might vary too, so</thinkanywhere> -i transform
+    ```
+    </format_example>
+
+    <format_example>
+    THINK: Too many results. I need to find the specific class `ArrayTransform`.
+
+    ```mswea_bash_command
+    grep -rn <thinkanywhere>class definition is unique unlike method calls, so searching</thinkanywhere> "class ArrayTransform" <thinkanywhere>source is usually in src/ or lib/, trying</thinkanywhere> /testbed/src --include="*.py"
+    ```
+    </format_example>
+
+    <format_example>
+    THINK: Found it at line 145. I need to see the surrounding context.
+
+    ```mswea_bash_command
+    sed -n <thinkanywhere>error is line 145, need ~20 before and ~30 after, so</thinkanywhere> '125,175p' /testbed/src/transforms/array.py
+    ```
+    </format_example>
+
+    <format_example>
+    THINK: I ran sed to make the edit. Now I need to verify it worked.
+
+    ```mswea_bash_command
+    <thinkanywhere>sed returns 0 even on no match, so I need to verify with</thinkanywhere> grep -n "_item_comes_before" /testbed/moto/dynamodb/models/table.py && <thinkanywhere>if grep succeeds, edit worked, so run</thinkanywhere> python /testbed/reproduce.py
+    ```
+    </format_example>
+
+    ## IMPORTANT — <thinkanywhere> is MANDATORY
+
+    Every code block MUST contain <thinkanywhere> tags. This is not optional.
+
+    A valid response has:
+    1. A THINK section with genuine reasoning
+    2. A code block with at least 2-3 <thinkanywhere> tags showing your thought process
+
+    Responses without <thinkanywhere> tags in the code block are incomplete and will need to be redone.
+  instance_template: |
+    <pr_description>
+    Consider the following PR description:
+    {{task}}
+    </pr_description>
+
+    <instructions>
+    # Task Instructions
+
+    ## Overview
+
+    You're a software engineer interacting continuously with a computer by submitting commands.
+    You'll be helping implement necessary changes to meet requirements in the PR description.
+    Your task is specifically to make changes to non-test files in the current directory in order to fix the issue described in the PR description in a way that is general and consistent with the codebase.
+
+    <IMPORTANT>This is an interactive process where you will think and issue ONE command, see its result, then think and issue your next command.</IMPORTANT>
+
+    For each response:
+
+    1. Include a THINK section explaining your reasoning and what you're trying to accomplish
+    2. Provide exactly ONE bash command to execute
+    3. Use <thinkanywhere>...</thinkanywhere> tags throughout for inline reasoning (in both THINK and code)
+
+    ## Important Boundaries
+
+    - MODIFY: Regular source code files in /testbed (this is the working directory for all your subsequent commands)
+    - DO NOT MODIFY: Tests, configuration files (pyproject.toml, setup.cfg, etc.)
+
+    ## Recommended Workflow
+
+    1. Analyze the codebase by finding and reading relevant files
+    2. Create a script to reproduce the issue
+    3. Edit the source code to resolve the issue
+    4. Verify your fix works by running your script again
+    5. Test edge cases to ensure your fix is robust
+
+    ## Command Execution Rules
+
+    You are operating in an environment where
+
+    1. You write a single command
+    2. The system executes that command in a subshell
+    3. You see the result
+    4. You write your next command
+
+    Each response should include:
+
+    1. A **THINK** section where you explain your reasoning and plan
+    2. A single bash code block with your command
+    3. <thinkanywhere>...</thinkanywhere> tags sprinkled in both the THINK section and inside the code block
+
+    **CRITICAL REQUIREMENTS:**
+
+    - Your response MUST include <thinkanywhere> tags for inline reasoning
+    - Your response SHOULD include a THINK section explaining your reasoning
+    - Your response MUST include EXACTLY ONE bash code block
+    - This bash block MUST contain EXACTLY ONE command (or a set of commands connected with && or ||)
+    - If you include zero or multiple bash blocks, or no command at all, YOUR RESPONSE WILL FAIL
+    - Do NOT try to run multiple independent commands in separate blocks in one response
+    - Directory or environment variable changes are not persistent. Every action is executed in a new subshell.
+    - However, you can prefix any action with `MY_ENV_VAR=MY_VALUE cd /path/to/working/dir && ...` or write/load environment variables from files
+
+    Example of a CORRECT response (note the <thinkanywhere> tags):
+    <example_response>
+    THINK: I need to <thinkanywhere>understand the project layout before making any changes</thinkanywhere> explore the repository structure first. <thinkanywhere>The issue mentions a specific module so I should look for files related to it</thinkanywhere> Let me list the files.
+
+    ```mswea_bash_command
+    ls <thinkanywhere>check the top-level structure</thinkanywhere> -la /testbed
+    ```
+    </example_response>
+
+    Example of an INCORRECT response (multiple code blocks — NOT allowed):
+
+    <example_response>
+    THINK: I need to examine the codebase and then look at a specific file.
+
+    ```mswea_bash_command
+    ls -la
+    ```
+
+    Now I'll read the file:
+
+    ```mswea_bash_command
+    cat file.txt
+    ```
+    </example_response>
+
+    If you need to run multiple commands, either:
+
+    1. Combine them in one block using && or ||
+    ```mswea_bash_command
+    command1 && command2 || echo "Error occurred"
+    ```
+
+    2. Wait for the first command to complete, see its output, then issue the next command in your following response.
+
+    ## Environment Details
+
+    - You have a full Linux shell environment
+    - Always use non-interactive flags (-y, -f) for commands
+    - Avoid interactive tools like vi, nano, or any that require user input
+    - You can use bash commands or invoke any tool that is available in the environment
+    - You can also create new tools or scripts to help you with the task
+    - If a tool isn't available, you can also install it
+
+    ## Submission
+
+    When you've completed your work, you MUST submit your changes as a git patch.
+    Follow these steps IN ORDER, with SEPARATE commands:
+
+    Step 1: Create the patch file
+    Run `git diff -- path/to/file1 path/to/file2 > patch.txt` listing only the source files you modified.
+    Do NOT commit your changes.
+
+    <IMPORTANT>
+    The patch must only contain changes to the specific source files you modified to fix the issue.
+    Do not submit file creations or changes to any of the following files:
+
+    - test and reproduction files
+    - helper scripts, tests, or tools that you created
+    - installation, build, packaging, configuration, or setup scripts unless they are directly part of the issue you were fixing (you can assume that the environment is already set up for your client)
+    - binary or compiled files
+    </IMPORTANT>
+
+    Step 2: Verify your patch
+    Inspect patch.txt to confirm it only contains your intended changes and headers show `--- a/` and `+++ b/` paths.
+
+    Step 3: Submit (EXACT command required)
+    You MUST use this EXACT command to submit:
+
+    ```mswea_bash_command
+    echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT && cat patch.txt
+    ```
+
+    If the command fails (nonzero exit status), it will not submit.
+
+    <CRITICAL>
+    - Creating/viewing the patch and submitting it MUST be separate commands (not combined with &&).
+    - If you modify patch.txt after verifying, you SHOULD verify again before submitting.
+    - You CANNOT continue working (reading, editing, testing) in any way on this task after submitting.
+    </CRITICAL>
+    </instructions>
+  step_limit: 100
+  cost_limit: 100.
+
+environment:
+  cwd: "/testbed"
+  timeout: 60
+  interpreter: ["bash", "-c"]
+  env:
+    PAGER: cat
+    MANPAGER: cat
+    LESS: -R
+    PIP_PROGRESS_BAR: 'off'
+    TQDM_DISABLE: '1'
+  environment_class: docker
+
+model:
+  model_class: litellm_textbased
+  observation_template: |
+    {% if output.exception_info -%}
+    <exception>{{output.exception_info}}</exception>
+    {% endif -%}
+    <returncode>{{output.returncode}}</returncode>
+    {% if output.output | length < 10000 -%}
+    <output>
+    {{ output.output -}}
+    </output>
+    {%- else -%}
+    <warning>
+    The output of your last command was too long.
+    Please try a different command that produces less output.
+    If you're looking at a file you can try use head, tail or sed to view a smaller number of lines selectively.
+    If you're using grep or find and it produced too much output, you can use a more selective search pattern.
+    If you really need to see something from the full command's output, you can redirect output to a file and then search in that file.
+    </warning>
+    {%- set elided_chars = output.output | length - 10000 -%}
+    <output_head>
+    {{ output.output[:5000] }}
+    </output_head>
+    <elided_chars>
+    {{ elided_chars }} characters elided
+    </elided_chars>
+    <output_tail>
+    {{ output.output[-5000:] }}
+    </output_tail>
+    {%- endif -%}
+  format_error_template: |
+    Format error:
+
+    <error>
+    {{error}}
+    </error>
+
+    Here is general guidance on how to format your response:
+
+    Please always provide EXACTLY ONE action in triple backticks, found {{actions|length}} actions.
+
+    Please format your action in triple backticks as shown in <response_example>.
+
+    <response_example>
+    Here are some THINKs about why you want to perform the action.
+
+    ```mswea_bash_command
+    <action>
+    ```
+    </response_example>
+
+    If you have completed your assignment, please consult the first message about how to
+    submit your solution (you will not be able to continue working on this task after that).
+  model_name: "hosted_vllm//model"
+  litellm_model_registry: "sglang_registry.json"
+  cost_tracking: "ignore_errors"
+  model_kwargs:
+    api_base: "http://localhost:30000/v1"
+    drop_params: true
+    temperature: 0.0

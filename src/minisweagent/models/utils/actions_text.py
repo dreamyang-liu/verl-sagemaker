@@ -9,11 +9,13 @@ import time
 from jinja2 import StrictUndefined, Template
 
 from minisweagent.exceptions import FormatError
+from minisweagent.models.utils.message_preprocessor import preprocess_message_content
 from minisweagent.models.utils.openai_multimodal import expand_multimodal_content
 
 
 def parse_regex_actions(content: str, *, action_regex: str, format_error_template: str) -> list[dict]:
     """Parse actions from text content using regex. Raises FormatError if not exactly one action."""
+    content = preprocess_message_content(content)
     actions = [a.strip() for a in re.findall(action_regex, content, re.DOTALL)]
     if len(actions) != 1:
         error_msg = f"Expected exactly 1 action, found {len(actions)}."

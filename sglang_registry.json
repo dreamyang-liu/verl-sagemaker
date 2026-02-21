@@ -1,0 +1,16 @@
+{
+  "hosted_vllm/1ayman/Qwen2.5-Coder-7B-Instruct-ThinkAnywhere": {
+    "max_tokens": 32768,
+    "input_cost_per_token": 0.0,
+    "output_cost_per_token": 0.0,
+    "litellm_provider": "hosted_vllm",
+    "mode": "chat"
+  },
+  "hosted_vllm//model": {
+    "max_tokens": 32768,
+    "input_cost_per_token": 0.0,
+    "output_cost_per_token": 0.0,
+    "litellm_provider": "hosted_vllm",
+    "mode": "chat"
+  }
+}

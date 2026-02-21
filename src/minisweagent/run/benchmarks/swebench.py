@@ -57,8 +57,13 @@ DATASET_MAPPING = {
     "multimodal": "princeton-nlp/SWE-Bench_Multimodal",
     "multilingual": "swe-bench/SWE-Bench_Multilingual",
     "smith": "SWE-bench/SWE-smith",
+    "gym": "SWE-Gym/SWE-Gym",
+    "gym-lite": "SWE-Gym/SWE-Gym-Lite",
     "_test": "klieret/swe-bench-dummy-test-dataset",
 }
+
+# Datasets that use xingyaoww Docker images instead of swebench images
+XINGYAOWW_IMAGE_DATASETS = {"SWE-Gym/SWE-Gym", "SWE-Gym/SWE-Gym-Lite"}
 
 app = typer.Typer(rich_markup_mode="rich", add_completion=False)
 _OUTPUT_FILE_LOCK = threading.Lock()
@@ -78,21 +83,31 @@ class ProgressTrackingAgent(DefaultAgent):
         return super().step()
 
 
-def get_swebench_docker_image_name(instance: dict) -> str:
-    """Get the image name for a SWEBench instance."""
+def get_swebench_docker_image_name(instance: dict, dataset_path: str | None = None) -> str:
+    """Get the image name for a SWEBench instance.
+
+    Args:
+        instance: The instance dict containing instance_id and optionally image_name
+        dataset_path: The HuggingFace dataset path (e.g., 'SWE-Gym/SWE-Gym')
+    """
     image_name = instance.get("image_name", None)
     if image_name is None:
-        # Docker doesn't allow double underscore, so we replace them with a magic token
         iid = instance["instance_id"]
-        id_docker_compatible = iid.replace("__", "_1776_")
-        image_name = f"docker.io/swebench/sweb.eval.x86_64.{id_docker_compatible}:latest".lower()
+        # Use xingyaoww images for SWE-Gym datasets (uses _s_ separator)
+        if dataset_path in XINGYAOWW_IMAGE_DATASETS:
+            id_docker_compatible = iid.replace("__", "_s_")
+            image_name = f"docker.io/xingyaoww/sweb.eval.x86_64.{id_docker_compatible}:latest".lower()
+        else:
+            # Docker doesn't allow double underscore, so we replace them with a magic token
+            id_docker_compatible = iid.replace("__", "_1776_")
+            image_name = f"docker.io/swebench/sweb.eval.x86_64.{id_docker_compatible}:latest".lower()
     return image_name
 
 
-def get_sb_environment(config: dict, instance: dict) -> Environment:
+def get_sb_environment(config: dict, instance: dict, dataset_path: str | None = None) -> Environment:
     env_config = config.setdefault("environment", {})
     env_config["environment_class"] = env_config.get("environment_class", "docker")
-    image_name = get_swebench_docker_image_name(instance)
+    image_name = get_swebench_docker_image_name(instance, dataset_path)
     if env_config["environment_class"] in ["docker", "swerex_modal"]:
         env_config["image"] = image_name
     elif env_config["environment_class"] == "singularity":
@@ -136,6 +151,7 @@ def process_instance(
     output_dir: Path,
     config: dict,
     progress_manager: RunBatchProgressManager,
+    dataset_path: str | None = None,
 ) -> None:
     """Process a single SWEBench instance."""
     instance_id = instance["instance_id"]
@@ -155,7 +171,7 @@ def process_instance(
     extra_info = {}
 
     try:
-        env = get_sb_environment(config, instance)
+        env = get_sb_environment(config, instance, dataset_path)
         agent = ProgressTrackingAgent(
             model,
             env,
@@ -268,7 +284,7 @@ def main(
     with Live(progress_manager.render_group, refresh_per_second=4):
         with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
             futures = {
-                executor.submit(process_instance, instance, output_path, config, progress_manager): instance[
+                executor.submit(process_instance, instance, output_path, config, progress_manager, dataset_path): instance[
                     "instance_id"
                 ]
                 for instance in instances
